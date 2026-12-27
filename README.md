@@ -1,5 +1,7 @@
 # SmartTask — Plateforme intelligente de gestion des tâches et des projets
 
+[![Build Status](https://dev.azure.com/mehdi-elbidaoui/SMARTTASK/_apis/build/status%2FMEHDIELBIDAOUI.SMARTTASK?branchName=main)](https://dev.azure.com/mehdi-elbidaoui/SMARTTASK/_build/latest?definitionId=1&branchName=main)
+
 Application Web **Full Stack** (React, Node.js/Express, PostgreSQL/Prisma) accompagnée d'une **chaîne DevOps complète** réalisée dans le cadre du projet DevOps EMSI.
 
 ---
