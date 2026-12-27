@@ -1,0 +1,107 @@
+# SmartTask - Azure Pipelines
+# Repo GitHub : MEHDIELBIDAOUI/SMARTTASK
+# Organisation Azure DevOps : bidawi-projet
+#
+# Ce fichier doit etre place a la racine du repo GitHub SMARTTASK.
+# Il lance automatiquement : lint + tests backend, lint + build frontend,
+# puis build des deux images Docker (backend et frontend).
+# Il ne pousse aucune image et ne deploie rien : aucun registre ni cluster
+# n'est encore connecte a Azure DevOps.
+
+trigger:
+  branches:
+    include:
+      - main
+      - develop
+
+pr:
+  branches:
+    include:
+      - main
+      - develop
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  nodeVersion: '22'
+  imageTag: '$(Build.BuildId)'
+
+stages:
+  - stage: CI
+    displayName: 'CI - Lint, tests et build'
+    jobs:
+      - job: Backend
+        displayName: 'Backend - Lint & tests'
+        steps:
+          - task: NodeTool@0
+            displayName: 'Installer Node.js $(nodeVersion)'
+            inputs:
+              versionSpec: '$(nodeVersion)'
+
+          - script: npm ci
+            displayName: 'Installer les dependances backend'
+            workingDirectory: backend
+
+          - script: npx prisma generate
+            displayName: 'Generer le client Prisma'
+            workingDirectory: backend
+            env:
+              DATABASE_URL: 'postgresql://smarttask_user:ci_only_password@localhost:5432/smarttask?schema=public'
+
+          - script: npm run lint
+            displayName: 'Lint backend'
+            workingDirectory: backend
+
+          - script: npm run test:coverage
+            displayName: 'Tests backend avec couverture'
+            workingDirectory: backend
+            env:
+              NODE_ENV: test
+              DATABASE_URL: 'postgresql://smarttask_user:ci_only_password@localhost:5432/smarttask?schema=public'
+              JWT_SECRET: 'ci-only-secret-change-in-real-environments-32-chars'
+
+          - task: PublishBuildArtifacts@1
+            displayName: 'Publier le rapport de couverture'
+            condition: always()
+            inputs:
+              PathtoPublish: 'backend/coverage'
+              ArtifactName: 'backend-coverage'
+              publishLocation: 'Container'
+
+      - job: Frontend
+        displayName: 'Frontend - Lint & build'
+        steps:
+          - task: NodeTool@0
+            displayName: 'Installer Node.js $(nodeVersion)'
+            inputs:
+              versionSpec: '$(nodeVersion)'
+
+          - script: npm ci
+            displayName: 'Installer les dependances frontend'
+            workingDirectory: frontend
+
+          - script: npm run lint
+            displayName: 'Lint frontend'
+            workingDirectory: frontend
+
+          - script: npm run build
+            displayName: 'Build frontend (Vite)'
+            workingDirectory: frontend
+            env:
+              VITE_API_URL: /api
+
+  - stage: Docker
+    displayName: 'Docker - Build des images'
+    dependsOn: CI
+    condition: succeeded()
+    jobs:
+      - job: DockerBuild
+        displayName: 'Build images backend et frontend'
+        steps:
+          - script: |
+              docker build -t smarttask-backend:$(imageTag) ./backend
+              docker build --build-arg VITE_API_URL=/api -t smarttask-frontend:$(imageTag) ./frontend
+              docker images smarttask-backend
+              docker images smarttask-frontend
+            displayName: 'Docker build backend + frontend'
