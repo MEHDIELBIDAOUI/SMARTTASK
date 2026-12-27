@@ -1,0 +1,22 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: default-receiver
+  group_by: ["alertname", "severity"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - match:
+        severity: critical
+      receiver: critical-receiver
+
+receivers:
+  - name: default-receiver
+    # Configurer un webhook Slack, Teams ou SMTP en production via Secret
+  - name: critical-receiver
+    # Exemple :
+    # webhook_configs:
+    #   - url: "https://hooks.example.com/smarttask-critical"
+    #     send_resolved: true

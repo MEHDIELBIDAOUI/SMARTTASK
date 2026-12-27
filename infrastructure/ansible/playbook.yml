@@ -1,0 +1,10 @@
+---
+- name: Préparation et sécurisation des serveurs SmartTask
+  hosts: smarttask_servers
+  become: true
+
+  roles:
+    - role: common
+    - role: docker
+    - role: kubernetes_tools
+    - role: smarttask_app

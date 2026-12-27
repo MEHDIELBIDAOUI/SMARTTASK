@@ -1,0 +1,33 @@
+---
+- name: Créer l'arborescence SmartTask sur l'hôte
+  ansible.builtin.file:
+    path: "{{ smarttask_app_dir }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0750"
+
+- name: Créer les sous-répertoires de configuration et sauvegarde
+  ansible.builtin.file:
+    path: "{{ smarttask_app_dir }}/{{ item }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0750"
+  loop:
+    - backups
+    - kubernetes
+    - monitoring
+
+- name: Déployer un fichier d'environnement modèle (à compléter via Vault / Secrets)
+  ansible.builtin.copy:
+    dest: "{{ smarttask_app_dir }}/.env.template"
+    mode: "0600"
+    owner: "{{ ansible_user }}"
+    content: |
+      NODE_ENV={{ smarttask_env }}
+      POSTGRES_DB=smarttask
+      POSTGRES_USER=smarttask_user
+      POSTGRES_PASSWORD=REPLACE_VIA_SECRET_MANAGER
+      JWT_SECRET=REPLACE_VIA_SECRET_MANAGER
+      CORS_ORIGIN=https://smarttask.example.com

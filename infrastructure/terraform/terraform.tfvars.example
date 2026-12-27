@@ -1,0 +1,11 @@
+project_name            = "smarttask"
+environment             = "staging"
+aws_region              = "eu-west-3"
+vpc_cidr                = "10.0.0.0/16"
+eks_version             = "1.30"
+eks_node_instance_types = ["t3.medium"]
+db_name                 = "smarttask"
+db_username             = "smarttask_admin"
+# Ne jamais inscrire le vrai mot de passe ici : exporter TF_VAR_db_password
+db_password             = "CHANGE_ME_VIA_TF_VAR"
+db_instance_class       = "db.t3.micro"

@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: SmartTask Dashboards
+    orgId: 1
+    folder: SmartTask
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

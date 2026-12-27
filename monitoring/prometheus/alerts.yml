@@ -1,0 +1,48 @@
+groups:
+  - name: smarttask_slo_alerts
+    interval: 30s
+    rules:
+      - alert: SmartTaskBackendDown
+        expr: up{job="smarttask-backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backend SmartTask indisponible"
+          description: "Le service backend SmartTask ne répond plus aux scrapes Prometheus depuis plus de 1 minute."
+
+      - alert: SmartTaskHighErrorRate
+        expr: |
+          (
+            sum(rate(smarttask_http_requests_total{status_code=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(smarttask_http_requests_total[5m])), 0.001)
+          ) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Taux d’erreur HTTP 5xx élevé (> 5%)"
+          description: "Plus de 5% des requêtes retournent une erreur 5xx sur les 5 dernières minutes."
+
+      - alert: SmartTaskHighLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(smarttask_http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 0.3
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Latence p95 supérieure à l’objectif (300 ms)"
+          description: "La latence au 95e percentile dépasse 300 ms pendant plus de 5 minutes."
+
+      - alert: SmartTaskHighMemoryUsage
+        expr: smarttask_process_resident_memory_bytes / 1024 / 1024 > 400
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Consommation mémoire élevée sur le backend"
+          description: "Le processus Node.js consomme plus de 400 Mo de RSS pendant 5 minutes."

@@ -1,0 +1,168 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: smarttask-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-smarttask}
+      POSTGRES_USER: ${POSTGRES_USER:-smarttask_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-smarttask_dev_password}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-smarttask_user} -d ${POSTGRES_DB:-smarttask}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smarttask-net
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    image: smarttask-backend:local
+    container_name: smarttask-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-smarttask_user}:${POSTGRES_PASSWORD:-smarttask_dev_password}@postgres:5432/${POSTGRES_DB:-smarttask}?schema=public
+      JWT_SECRET: ${JWT_SECRET:-local-dev-change-me-32-chars-minimum-secret-key}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-24h}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080,http://localhost:5173}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      METRICS_ENABLED: "true"
+    ports:
+      - "5000:5000"
+    command: >
+      sh -c "npx prisma migrate deploy && node prisma/seed.js && node src/server.js"
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+    networks:
+      - smarttask-net
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: /api
+    image: smarttask-frontend:local
+    container_name: smarttask-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - smarttask-net
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: smarttask-prometheus
+    restart: unless-stopped
+    profiles: ["monitoring"]
+    volumes:
+      - ../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+    ports:
+      - "9090:9090"
+    networks:
+      - smarttask-net
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: smarttask-alertmanager
+    restart: unless-stopped
+    profiles: ["monitoring"]
+    volumes:
+      - ../monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "9093:9093"
+    networks:
+      - smarttask-net
+
+  loki:
+    image: grafana/loki:3.2.1
+    container_name: smarttask-loki
+    restart: unless-stopped
+    profiles: ["monitoring"]
+    volumes:
+      - ../monitoring/loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+    command: -config.file=/etc/loki/local-config.yaml
+    ports:
+      - "3100:3100"
+    networks:
+      - smarttask-net
+
+  promtail:
+    image: grafana/promtail:3.2.1
+    container_name: smarttask-promtail
+    restart: unless-stopped
+    profiles: ["monitoring"]
+    depends_on:
+      - loki
+    volumes:
+      - ../monitoring/loki/promtail-config.yml:/etc/promtail/config.yml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command: -config.file=/etc/promtail/config.yml
+    networks:
+      - smarttask-net
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: smarttask-grafana
+    restart: unless-stopped
+    profiles: ["monitoring"]
+    depends_on:
+      - prometheus
+      - loki
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-SmartTaskGrafana2026!}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    networks:
+      - smarttask-net
+
+volumes:
+  postgres_data:
+  prometheus_data:
+  loki_data:
+  grafana_data:
+
+networks:
+  smarttask-net:
+    driver: bridge
